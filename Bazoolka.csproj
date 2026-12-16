@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <AssemblyName>Bazoolka</AssemblyName>
+  </PropertyGroup>
+  <Import Project="SilksongPath.props" Condition="Exists('SilksongPath.props')" />
+  <PropertyGroup>
+    <Managed>$(SilksongPath)/Hollow Knight Silksong_Data/Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Reference Include="$(BepInExCore)/BepInEx.dll;$(BepInExCore)/0Harmony.dll" Private="false" />
+    <Reference Include="$(Managed)/Assembly-CSharp*.dll;$(Managed)/Unity*.dll;$(Managed)/TeamCherry.*.dll;$(Managed)/PlayMaker.dll;$(Managed)/Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckLocalReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(Managed)/Assembly-CSharp.dll')" Text="Укажите SilksongPath — папку с игрой." />
+    <Error Condition="!Exists('$(BepInExCore)/BepInEx.dll')" Text="Укажите BepInExCore — папку BepInEx/core профиля." />
+  </Target>
+</Project>

@@ -1,0 +1,22 @@
+bin/
+obj/
+dist/
+.local/
+*.user
+SilksongPath.props
+
+# Личные заметки, параметры среды и рабочие материалы
+/AGENTS.md
+/PLAN.md
+/art/
+.vs/
+.idea/
+.env
+.env.*
+*.dll
+*.pdb
+*.zip
+*.bak
+*.log
+*.cfg
+*.keyboard.json
