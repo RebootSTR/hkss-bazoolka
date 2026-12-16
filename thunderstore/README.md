@@ -1,4 +1,4 @@
-# Bazoolka
+# Bazoolka (Rosary Cannon)
 
 *English below*
 
@@ -52,7 +52,9 @@
 
 ## English
 
-Start a new game with the **Rosary Cannon** equipped in the Hunter Crest. Hold Attack to fire on the ground or in midair. Unequip the cannon or switch to a crest without it to use the Needle again.
+Tired of chasing flying bugs with your needle? Bazoolka turns the **Rosary Cannon** into a full-fledged primary weapon with 270° aiming. Track them with your mouse or analog stick and blast them out of the air.
+
+Start a new game with the cannon equipped in the Hunter Crest. Hold Attack to fire on the ground or in midair. Unequip the cannon or switch to a crest without it to use the Needle again.
 
 **Experimental build for Hollow Knight: Silksong · Steam 1.1.33404 · Windows x64.** Back up your saves and use an empty slot. Mod profiles share the same saves.
 

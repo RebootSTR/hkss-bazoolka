@@ -35,7 +35,7 @@ $json = Read-PackageText 'dist/manifest.json'
 if (!(Test-Json -Json $json)) { throw 'Ошибка JSON в manifest.json.' }
 $manifest = ConvertFrom-Json -InputObject $json -AsHashtable
 if (($manifest.Keys | Sort-Object) -join ',' -cne 'dependencies,description,name,version_number,website_url' -or
-    $manifest.name -cne 'Bazoolka' -or $manifest.version_number -cne $version -or
+    $manifest.name -cne 'Bazoolka_Rosary_Cannon' -or $manifest.version_number -cne $version -or
     $manifest.description -isnot [string] -or [string]::IsNullOrWhiteSpace($manifest.description) -or
     $manifest.description.Length -gt 250 -or $manifest.website_url -isnot [string] -or
     ($manifest.website_url -and ![Uri]::IsWellFormedUriString($manifest.website_url, [UriKind]::Absolute)) -or
@@ -57,4 +57,4 @@ try {
         throw 'Для Thunderstore нужен icon.png в формате PNG размером 256 × 256.'
     }
 } finally { $icon.Dispose() }
-Write-Host "PASS Thunderstore Bazoolka $version — DLL, манифест, зависимость, README, CHANGELOG, PNG 256 x 256"
+Write-Host "PASS Thunderstore $($manifest.name) $version — DLL, манифест, зависимость, README, CHANGELOG, PNG 256 x 256"

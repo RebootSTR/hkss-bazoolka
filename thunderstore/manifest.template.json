@@ -1,8 +1,8 @@
 {
-  "name": "Bazoolka",
+  "name": "Bazoolka_Rosary_Cannon",
   "version_number": "{{version}}",
   "website_url": "https://github.com/RebootSTR/hkss-bazoolka",
-  "description": "Rosary Cannon replaces your main attack. Fire in midair, aim with mouse, stick or keyboard, and keep your downstrike. Бусинная пушка со старта, стрельба в воздухе и бесплатная перезарядка.",
+  "description": "Tired of chasing flying bugs with your needle? Bazoolka turns the Rosary Cannon into a full-fledged primary weapon with 270° aiming. Track them with your mouse or analog stick and blast them out of the air.",
   "dependencies": [
     "silksong_modding-BepInExPack_Silksong-1.0.3"
   ]

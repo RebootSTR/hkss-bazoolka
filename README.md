@@ -1,4 +1,4 @@
-# Bazoolka 0.8.0
+# Bazoolka (Rosary Cannon) 0.8.0
 
 ## Человеческое предисловие
 
