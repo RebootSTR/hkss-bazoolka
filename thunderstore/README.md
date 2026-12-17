@@ -4,7 +4,7 @@
 
 Начните новую игру с **бусинной пушкой** в красном слоте знака Охотника. Удерживайте атаку, чтобы вести огонь на земле и в воздухе. Снимите пушку или смените знак на тот, где её нет, чтобы снова бить иглой.
 
-**Тестовая версия для Hollow Knight: Silksong · Steam 1.1.33404 · Windows x64.** Перед установкой сделайте копию сохранений и выберите свободный слот. Профили модов используют общие сохранения.
+**Hollow Knight: Silksong · Steam 1.1.33404 · Windows x64.** Перед установкой сделайте копию сохранений и выберите свободный слот. Профили модов используют общие сохранения.
 
 ## Установка
 
@@ -21,7 +21,9 @@
 | Действие | Как выполнить |
 |---|---|
 | Стрельба | Удерживайте **атаку** до конца раскрутки. Отпустите, чтобы остановить очередь. Кнопка красного слота пушку не запускает. |
+| Пустой магазин | Удерживайте атаку, чтобы достать пустую пушку или оставить её в руках после последней бусины. На земле и в воздухе персонаж разворачивается на месте со штатной анимацией. У края сначала отпустите направление, затем атаку. |
 | Прицел | Двигайте мышь или отклоняйте стик движения. Дуга прицела 270°, до 45° ниже горизонта с каждой стороны. Во время очереди ходьба блокируется, отдача сохраняется. |
+| Направление выстрела | Светлая нить видна при любом способе управления и бледнеет во время стрельбы. Чем сильнее отклонён стик, тем дальше нить от дула. Отпустите стик, чтобы вернуть нить ближе и сохранить угол до конца очереди. |
 | Клавиатура | Нажмите ↑ для стрельбы вверх или два направления для диагонали. Если активна мышь, прицел следует за курсором. |
 | Удар вниз | В воздухе удерживайте ↓ и **заново нажмите атаку**. Штатный удар знака работает и при пустом магазине. |
 | Стрельба по нижней диагонали в воздухе | Начните очередь без ↓, затем добавьте ↓ вместе с ← или →, продолжая удерживать атаку. |
@@ -56,7 +58,7 @@ Tired of chasing flying bugs with your needle? Bazoolka turns the **Rosary Canno
 
 Start a new game with the cannon equipped in the Hunter Crest. Hold Attack to fire on the ground or in midair. Unequip the cannon or switch to a crest without it to use the Needle again.
 
-**Experimental build for Hollow Knight: Silksong · Steam 1.1.33404 · Windows x64.** Back up your saves and use an empty slot. Mod profiles share the same saves.
+**Hollow Knight: Silksong · Steam 1.1.33404 · Windows x64.** Back up your saves and use an empty slot. Mod profiles share the same saves.
 
 ### Installation
 
@@ -73,7 +75,9 @@ For manual installation, install BepInExPack Silksong 1.0.3 first, then merge th
 | Action | How to play |
 |---|---|
 | Fire | Hold **Attack** through the wind-up. Release to stop. The cannon's tool button is disabled. |
+| Empty magazine | Hold Attack to draw the empty cannon or keep it raised after the last bead. You can turn in place with the original ground and midair animations. Near a ledge, release the movement key or center the stick before releasing Attack. |
 | Aim | Use the mouse or movement stick. The 270° arc reaches 45° below horizontal on either side. You can't walk while firing, but recoil still moves you. |
+| Aim guide | The thread shows your aim with any input device and dims as you fire. Tilt the movement stick farther to move the thread away from the muzzle. Release it to bring the thread back and keep your aim for the rest of the burst. |
 | Keyboard | Hold ↑ to aim straight up or combine two directions to aim diagonally. An active mouse takes priority. |
 | Downstrike | In midair, hold ↓ and **press Attack again**. Your crest's usual downstrike works even with an empty magazine. |
 | Aim diagonally down in midair | Start firing without holding ↓. Keep Attack held and add ↓ together with ← or →. |

@@ -7,14 +7,19 @@ using System;
 using System.Reflection;
 using UnityEngine;
 
-[assembly: AssemblyVersion("0.8.0.0")]
+[assembly: AssemblyVersion(Bazoolka.Plugin.PluginVersion + ".0")]
 
 namespace Bazoolka;
 
-[BepInPlugin(Id, "Bazoolka", "0.8.0")]
+[BepInPlugin(Id, "Bazoolka", PluginVersion)]
 public sealed class Plugin : BaseUnityPlugin
 {
     internal const string Id = "hkss.bazoolka";
+#if THUNDERSTORE_RELEASE
+    internal const string PluginVersion = ReleaseInfo.Version;
+#else
+    internal const string PluginVersion = "0.9.0";
+#endif
     internal static ManualLogSource Log;
     internal static bool MouseAim { get; private set; }
     private Harmony patches;
@@ -75,10 +80,16 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnApplicationFocus(bool focused)
     {
-        if (!focused) AimInput.Reset();
+        if (!focused) ResetDisplay();
     }
 
-    private void OnDisable() => AimInput.Reset();
+    private void OnDisable() => ResetDisplay();
+
+    private static void ResetDisplay()
+    {
+        AimGuide.Hide();
+        AimInput.Reset();
+    }
 }
 
 internal static class Cannon

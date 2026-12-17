@@ -16,6 +16,8 @@ internal static class Session
     private static Fsm tools;
     private static Fsm bind;
 
+    internal static Fsm Tools => tools;
+
     internal static bool IsTools(Fsm fsm) => fsm != null && (fsm == tools ||
         (fsm.GetState("RC Charge Ground") != null && fsm.GetState("Shoot Loop") != null));
 
@@ -64,7 +66,9 @@ internal static class Session
 
     private static void Detach()
     {
+        EmptyHold.ResetDraw();
         CannonAim.ResetPose();
+        AimGuide.Release();
         AimInput.Reset();
         Reload.Reset();
         Projectiles.Reset();

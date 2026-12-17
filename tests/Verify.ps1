@@ -10,7 +10,7 @@ $managed = Join-Path $SilksongPath 'Hollow Knight Silksong_Data\Managed'
 foreach ($file in '0Harmony.dll','BepInEx.dll','Mono.Cecil.dll') {
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $BepInExCore $file))
 }
-foreach ($file in 'UnityEngine.CoreModule.dll','UnityEngine.dll','PlayMaker.dll','Assembly-CSharp.dll') {
+foreach ($file in 'UnityEngine.CoreModule.dll','UnityEngine.dll','TeamCherry.TK2D.dll','PlayMaker.dll','Assembly-CSharp.dll') {
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $managed $file))
 }
 $plugin = [Reflection.Assembly]::LoadFrom((Join-Path $root 'dist\Bazoolka.dll'))
@@ -128,6 +128,168 @@ foreach ($ins in (Get-MethodBody $attack).Instructions) {
     }
 }
 Write-Host 'PASS shared attack path on ground and in air with native action and cooldown checks (static only)'
+
+# Новое нажатие с пустой пушкой проходит через штатное доставание.
+# После последней бусины переходим сразу к удержанию без повторного доставания.
+$hold = $plugin.GetType('Bazoolka.EmptyHold', $true)
+$route = $plugin.GetType('Bazoolka.Firing', $true).GetMethod('RouteState', $flags)
+$shotExit = $hold.GetMethod('IsShotExit', $flags)
+$draw = $hold.GetMethod('Draw', $flags)
+$routeDraw = $hold.GetMethod('RouteDraw', $flags)
+$isDrawing = $hold.GetMethod('IsDrawing', $flags)
+$resetDraw = $hold.GetMethod('ResetDraw', $flags)
+$onState = $plugin.GetType('Bazoolka.CannonAim', $true).GetMethod('OnState', $flags)
+$emptyFacing = $plugin.GetType('Bazoolka.AimInput', $true).GetMethod('EmptyFacingX', $flags)
+Assert-MethodCall $attack $draw
+Assert-MethodCall $attack ([ToolItemManager].GetMethod('ReportBoundAttackToolFailed', $flags))
+Assert-MethodCall $draw ([HutongGames.PlayMaker.Fsm].GetMethod('Event', $flags, $null, [Type[]]@([string]), $null))
+Assert-MethodCall $draw ([HutongGames.PlayMaker.Fsm].GetMethod('SwitchState', $flags))
+Assert-MethodCall $route $isDrawing
+Assert-MethodCall $route $routeDraw
+Assert-MethodCall $onState $isDrawing
+Assert-MethodCall $routeDraw $resetDraw
+Assert-MethodCall ($session.GetMethod('Detach', $flags)) $resetDraw
+Assert-MethodCall $resetDraw ([HeroVibrationController].GetMethod('StopRosaryCannonCharge', $flags))
+$drawStates = @((Get-MethodBody $routeDraw).Instructions | Where-Object { $_.OpCode.Name -eq 'ldstr' } | ForEach-Object Operand)
+foreach ($name in 'RC Charge','RC Charge Ground','RC Charge Air','Shoot Land','Shoot Start Ground','Shoot Start Air','Stop Rosary Cannon Charge') {
+    if ($name -cnotin $drawStates) { throw "Missing empty draw transition for $name" }
+}
+Assert-MethodCall $onState $emptyFacing
+Assert-MethodCall $onState ([HeroController].GetMethod('FaceLeft', $flags))
+Assert-MethodCall $onState ([HeroController].GetMethod('FaceRight', $flags))
+Assert-MethodCall $route $shotExit
+Assert-MethodCall $route ($session.GetMethod('IsTools', $flags))
+Assert-MethodCall $route ($hold.GetMethod('AfterShot', $flags))
+Assert-MethodCall ($hold.GetMethod('OnUpdate', $flags)) ([HutongGames.PlayMaker.FsmStateAction].GetMethod('Finish', $flags))
+$shotExits = @{
+    'Shoot' = @('Shoot Loop')
+    'Shoot Turn End' = @('Shoot Loop')
+    'Shoot Fall' = @('Shoot Loop')
+    'Shoot Turn' = @('Shoot Land', 'Stop Rosary Cannon Charge')
+}
+$fromStates = @($shotExits.Keys) + @('RC Charge Air','RC Charge Ground','Shoot Loop','Shoot Land','Return Control')
+foreach ($from in $fromStates) {
+    foreach ($to in 'Shoot','Shoot Loop','Shoot Turn End','Shoot Fall','Shoot Land','Stop Rosary Cannon Charge','Return Control','Cancel?') {
+        $expectedExit = $shotExits[$from] -ccontains $to
+        if ($shotExit.Invoke($null, @($from, $to)) -ne $expectedExit) { throw "Unexpected hold route $from -> $to" }
+    }
+}
+Write-Host 'PASS empty hold routing on 72 state pairs including turn, landing and cancellation'
+
+# После доставания или отдачи удерживаем последний кадр раскрутки.
+$pose = $hold.GetMethod('HoldPose', $flags)
+$readyFrame = $hold.GetMethod('ReadyFrame', $flags)
+# В режиме no_input флаг героя может оставаться прежним и при падении, и после приземления.
+foreach ($callback in 'OnEnter','OnUpdate') {
+    Assert-MethodCall ($hold.GetMethod($callback, $flags)) $pose
+}
+foreach ($method in $hold.GetMethod('OnEnter', $flags), $hold.GetMethod('OnUpdate', $flags), $pose) {
+    foreach ($ins in (Get-MethodBody $method).Instructions) {
+        if ($ins.Operand -is [Mono.Cecil.FieldReference] -and $ins.Operand.FullName -eq 'System.Boolean HeroControllerStates::onGround') {
+            throw "Stale ground flag in EmptyHold.$($method.Name)"
+        }
+    }
+}
+foreach ($method in $pose, [CheckIsCharacterGrounded].GetMethod('IsGrounded', $flags)) {
+    $probe = @((Get-MethodBody $method).Instructions | Where-Object {
+        $_.Operand -is [Mono.Cecil.MethodReference] -and
+        $_.Operand.FullName -eq 'System.Boolean HeroController::CheckTouchingGround(System.Boolean)'
+    })
+    if ($probe.Count -ne 1 -or $probe[0].Previous.OpCode.Name -ne 'ldc.i4.1') {
+        throw "Expected a fresh ground check in $($method.Name)"
+    }
+}
+Assert-MethodCall $pose ([UnityEngine.Rigidbody2D].GetMethod('get_linearVelocityY', $flags))
+Write-Host 'PASS empty hold checks physical ground contact on entry and update like Shoot Loop (static only)'
+Assert-MethodCall $pose $readyFrame
+foreach ($method in 'Stop','GetClipByName','SetSprite') {
+    Assert-MethodCall $pose ([tk2dSpriteAnimator].GetMethod($method, $flags))
+}
+$poseCode = (Get-MethodBody $pose).Instructions
+foreach ($ins in $poseCode) {
+    if ($ins.Operand -is [Mono.Cecil.MethodReference] -and $ins.Operand.DeclaringType.Name -eq 'tk2dSpriteAnimator' -and
+        $ins.Operand.Name -in 'get_CurrentClip','get_CurrentFrame','Play','PlayFromFrame','SetFrame') {
+        throw "Empty hold depends on animator playback via $($ins.Operand.Name)"
+    }
+}
+$poseNames = @($poseCode | Where-Object { $_.OpCode.Name -eq 'ldstr' } | ForEach-Object Operand)
+foreach ($name in 'Rosary Cannon Charge','Rosary Cannon Air Charge') {
+    if ($name -cnotin $poseNames) { throw "Missing ready pose $name" }
+}
+$clip = [tk2dSpriteAnimationClip]::new()
+foreach ($size in 0,1,6,7) {
+    $clip.frames = [tk2dSpriteAnimationFrame[]]::new($size)
+    for ($i = 0; $i -lt $size; $i++) { $clip.frames[$i] = [tk2dSpriteAnimationFrame]::new() }
+    $expectedFrame = if ($size) { $clip.frames[-1] }
+    if ($readyFrame.Invoke($null, @($clip)) -ne $expectedFrame) { throw "Bad ready pose for $size frames" }
+}
+if ($null -ne $readyFrame.Invoke($null, @($null))) { throw 'Unexpected pose for missing clip' }
+Write-Host 'PASS empty cannon uses the final charge frame without playing a shot'
+
+# В пустой стойке проигрываем только разворот. Игровое состояние Shoot Turn
+# само списывает боезапас и выпускает бусины, переходить в него нельзя.
+$tryTurn = $hold.GetMethod('TryTurn', $flags)
+$holdExit = $hold.GetMethod('OnExit', $flags)
+$playing = [tk2dSpriteAnimator].GetMethod('IsPlaying', $flags, $null, [Type[]]@([tk2dSpriteAnimationClip]), $null)
+Assert-MethodCall $onState $tryTurn
+Assert-MethodCall $tryTurn ([tk2dSpriteAnimator].GetMethod('Play', $flags, $null, [Type[]]@([tk2dSpriteAnimationClip]), $null))
+Assert-MethodCall $pose $playing
+Assert-MethodCall $pose ([HeroController].GetMethod('FaceLeft', $flags))
+Assert-MethodCall $pose ([HeroController].GetMethod('FaceRight', $flags))
+Assert-MethodCall $holdExit $playing
+Assert-MethodCall $holdExit ([tk2dSpriteAnimator].GetMethod('Stop', $flags))
+$turnCode = (Get-MethodBody $tryTurn).Instructions
+$turnClips = @($turnCode | Where-Object { $_.OpCode.Name -eq 'ldstr' } | ForEach-Object Operand)
+if ($turnClips.Count -ne 2 -or 'Rosary Cannon Turn' -cnotin $turnClips -or 'Rosary Cannon Turn Air' -cnotin $turnClips) {
+    throw 'Missing ground or airborne empty turn animation'
+}
+foreach ($ins in $turnCode) {
+    if ($ins.Operand -is [Mono.Cecil.MethodReference] -and
+        $ins.Operand.Name -in 'SwitchState','Event','CustomUsage','FaceLeft','FaceRight','FlipSprite') {
+        throw "Unexpected action at start of empty turn via $($ins.Operand.Name)"
+    }
+}
+
+# Проверяем саму текстуру и затухание из DLL без создания графического контекста Unity.
+$guide = $plugin.GetType('Bazoolka.AimGuide', $true)
+$cannonAim = $plugin.GetType('Bazoolka.CannonAim', $true)
+$guideGap = $guide.GetProperty('MuzzleGap', $flags)
+Assert-MethodCall ($guide.GetMethod('Refresh', $flags)) ($guideGap.GetGetMethod($true))
+Assert-MethodCall ($cannonAim.GetMethod('Refresh', $flags)) ($guide.GetMethod('Refresh', $flags))
+Assert-MethodCall ($cannonAim.GetMethod('ResetPose', $flags)) ($guide.GetMethod('Hide', $flags))
+Assert-MethodCall ($session.GetMethod('Detach', $flags)) ($guide.GetMethod('Release', $flags))
+$width = $guide.GetField('Width', $flags).GetRawConstantValue()
+$height = $guide.GetField('Height', $flags).GetRawConstantValue()
+$pixels = $guide.GetMethod('MakeStroke', $flags).Invoke($null, @())
+if ($pixels.Length -ne $width * $height) { throw 'Aim guide texture dimensions' }
+for ($x = 0; $x -lt $width; $x++) {
+    for ($y = 0; $y -lt $height; $y++) {
+        $alpha = $pixels[$y * $width + $x].a
+        if (($x -in 0,($width-1) -or $y -in 0,($height-1)) -and $alpha) { throw 'Clipped aim guide edge' }
+        if ($alpha -ne $pixels[($height-1-$y) * $width + $x].a) { throw 'Off-center aim guide' }
+    }
+}
+$middleRow = [int]($height / 2) * $width
+$coreAlpha = $pixels[$middleRow + [int]($width / 4)].a
+$tipAlpha = $pixels[$middleRow + [int]($width * 0.8)].a
+if ($coreAlpha -lt 200 -or $tipAlpha -ge $coreAlpha -or $tipAlpha -eq 0) { throw 'Aim guide taper' }
+$fade = $guide.GetMethod('Fade', $flags)
+foreach ($fps in 30,60,144) {
+    $a = [single]0
+    foreach ($firing in $false,$true,$false) {
+        $before = $a
+        foreach ($frame in 1..$fps) {
+            $next = $fade.Invoke($null, @($a, $firing, [single](1 / $fps)))
+            if (($firing -and $next -gt $a) -or (!$firing -and $next -lt $a)) { throw "Aim flicker at $fps fps" }
+            if ($frame -eq 1 -and ($next -eq $before -or $next -in 0,1)) { throw 'Abrupt aim guide change' }
+            $a = $next
+        }
+        if ($a -le 0 -or $a -ge 1 -or ($firing -and $a -ge $before) -or (!$firing -and $a -le $before)) {
+            throw "Aim opacity at $fps fps"
+        }
+    }
+}
+Write-Host 'PASS aim guide texture, taper, centering, fade on firing and recovery at 30/60/144 fps'
 
 # Сохранение при закрытии меню и сбросе клавиш, повторная загрузка сразу после сохранения.
 $saveKeys = [GameSettings].GetMethod('SaveKeyboardSettings', $flags)
@@ -323,6 +485,32 @@ Assert-Aim 4 -3 $true $true $false 0.8 -0.6
 Assert-Aim 0 0 $false $false $false -1 0
 Write-Host 'PASS stick hold and release, burst reset, keyboard aim, mouse priority'
 
+# Отступ следует за радиусом стика после обработки InControl. Угол и длина
+# единичного вектора выстрела при этом не должны зависеть от отклонения.
+function Assert-GuideGap([double]$amount) {
+    $actual = $guideGap.GetValue($null)
+    if ([Math]::Abs($actual - (1 + $amount * 6.25)) -gt 0.00001) {
+        throw "Unexpected guide gap $actual at stick deflection $amount"
+    }
+}
+foreach ($radius in 0.35,0.55,0.75,0.95,1.0,0.55,0.1,0.0) {
+    $move = [InControl.DeadZone]::Circular(0.6 * $radius, 0.8 * $radius, 0.15, 0.95)
+    Assert-Aim $move.x $move.y $false $false $true 0.6 0.8
+    Assert-GuideGap ([Math]::Clamp(($radius - 0.15) / 0.8, 0.0, 1.0))
+}
+Assert-Aim 0 (-0.5) $false $false $true $diagonal (-$diagonal)
+Assert-GuideGap 0.5
+Assert-Aim 1 1 $false $false $true $diagonal $diagonal
+Assert-GuideGap 1
+Assert-Aim 3 4 $true $false $true 0.6 0.8
+Assert-GuideGap 0
+Assert-Aim 0 0 $false $true $true 0 1
+Assert-GuideGap 0
+Assert-Aim 1 0 $false $false $true 1 0
+$endBurst.Invoke($null, @())
+Assert-GuideGap 0
+Write-Host 'PASS proportional guide distance, dead zones, release, angle clamp, keyboard and mouse'
+
 # Проверяем сами переназначаемые действия InControl, включая отпускание кнопок
 # в одной очереди. Каждому из четырёх направлений соответствует один бит.
 $keyboard = $aim.GetMethod('KeyboardAim', $flags)
@@ -362,11 +550,44 @@ foreach ($right in $false,$true) {
         }
         if ([Math]::Abs($direction.x - $nx) -gt 0.00001 -or [Math]::Abs($direction.y - $ny) -gt 0.00001 -or
             $facing.GetValue($null) -ne $isDiagonal) { throw "Keyboard aim mask $mask / facingRight=$right" }
+        # При пустом магазине даже одна клавиша меняет сторону. Две противоположные сохраняют её.
+        $side = [int][bool]($mask -band 2) - [int][bool]($mask -band 1)
+        if ([Math]::Sign($emptyFacing.Invoke($null, @($actions,$direction.x))) -ne $side) {
+            throw "Empty cannon keyboard turn $mask / facingRight=$right"
+        }
     }
 }
 $keys = Get-AimKeys 9
 $mouseDir = $resolve.Invoke($null, @([UnityEngine.Vector2]::right, $true, $keys, $false))
 if ($mouseDir -ne [UnityEngine.Vector2]::right) { throw 'Mouse lost priority to diagonal keys.' }
+if ($emptyFacing.Invoke($null, @($actions,$mouseDir.x)) -ne 1) { throw 'Empty cannon ignored the mouse.' }
+$vertical = $resolve.Invoke($null, @([UnityEngine.Vector2]::up, $true, $keys, $false))
+if ($emptyFacing.Invoke($null, @($actions,$vertical.x)) -ne 0) { throw 'Vertical aim changed facing.' }
+$keys = Get-AimKeys 2
+foreach ($raw in [UnityEngine.Vector2]::left,[UnityEngine.Vector2]::zero) {
+    $stickDir = $resolve.Invoke($null, @($raw, $false, $keys, $true))
+    if ($emptyFacing.Invoke($null, @($actions,$stickDir.x)) -ne -1) { throw 'Empty cannon lost stick direction.' }
+}
+$endBurst.Invoke($null, @())
+Write-Host 'PASS empty cannon facing with keyboard, mouse, vertical aim, stick and retained angle'
+
+# Отпускание клавиши раньше конца клипа не должно возвращать нить назад.
+$horizontalAim = $hold.GetMethod('HorizontalAim', $flags)
+foreach ($right in $false,$true) {
+    $action = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($hold)
+    $targetX = if ($right) { 1 } else { -1 }
+    $aimArgs = @($actions, [single](-$targetX))
+    $null = Get-AimKeys 0
+    if ($horizontalAim.Invoke($action, $aimArgs) -ne -$targetX) { throw 'Idle guide changed side' }
+    $hold.GetField('turn', $flags).SetValue($action, $clip)
+    $hold.GetField('turnRight', $flags).SetValue($action, $right)
+    foreach ($mask in 0..3) {
+        $null = Get-AimKeys $mask
+        $expectedX = switch ($mask) { 1 { -1 } 2 { 1 } default { $targetX } }
+        if ($horizontalAim.Invoke($action, $aimArgs) -ne $expectedX) { throw "Turn aim for $mask and $right" }
+    }
+}
+Write-Host 'PASS empty turn guide during short taps and reversals in both directions'
 $actions.Left.LastInputType = [InControl.BindingSourceType]::DeviceBindingSource
 if ((Get-AimKeys 9) -ne [UnityEngine.Vector2]::zero) { throw 'Mixed keyboard and stick created a diagonal.' }
 Write-Host 'PASS 32 keyboard direction and facing combinations, mouse priority and mixed input'
@@ -450,15 +671,37 @@ $bundle = Join-Path $assets 'fsmtemplates_assets_shared.bundle'
 $templates = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($bundle))
 $contracts = @(
     @('Take Control','RelinquishControlNotVelocity',850),
+    @('ROSARY CANNON','RC Charge',24),
+    @('RC Charge','StartRosaryCannonCharge',215),
+    @('RC Charge','PlayAudioEventRandomBool',295),
+    @('RC Charge Ground','Tk2dPlayAnimationWithEvents',360),
+    @('RC Charge Air','Tk2dPlayAnimationWithEvents',455),
+    @('Shoot Land','Rosary Cannon Land',925),
+    @('RC Charge','SetMeshRenderer',425),
+    @('RC Charge','ActivateGameObject',470),
+    @('RC Charge','Tool Hornet',860),
+    @('Cancel?','SetMeshRenderer',1150),
+    @('Cancel?','StartAnimationControlToIdle',4900),
     @('RC Charge Ground','ListenForToolThrow',650),
+    @('RC Charge Ground','Rosary Cannon Charge',1000),
+    @('RC Charge Air','Rosary Cannon Air Charge',1200),
     @('RC Charge Air','ListenForToolThrow',725),
     @('RC Charge Air','CheckIsCharacterGrounded',500),
     @('Shoot Start Air','Rosary Cannon Air Shoot',400),
     @('Shoot Loop','ListenForToolThrow',740),
+    @('Shoot Loop','CheckIsCharacterGrounded',620),
     @('Shoot Loop','GetToolEquipInfo',600),
     @('Shoot','CustomToolUsage',200),
+    @('Shoot','Audio Loop Rosary Cannon',850),
+    @('Shoot','Rosary Cannon Point',900),
+    @('Shoot Land','AudioStopV2',400),
+    @('Shoot Land','Tool Hornet',710),
+    @('Return Control','RegainControl',400),
     @('Shoot Turn','GetToolEquipInfo',400),
     @('Shoot Turn','CustomToolUsage',450),
+    @('Shoot Turn','Tk2dPlayAnimationWithEvents',570),
+    @('Shoot Turn','CallMethodOnExit',990),
+    @('Shoot Turn','FlipSprite',2240),
     @('Shoot Loop','ListenForRight',780),
     @('Shoot Loop','ListenForLeft',780),
     @('Shoot Land','ListenForToolThrow',710),
@@ -490,6 +733,22 @@ function Get-FsmTextPattern([string]$name) {
     $padding = [string]::new([char]0, (4 - $name.Length % 4) % 4)
     return [regex]::Escape($length + $name + $padding)
 }
+# У пушки есть отдельный разовый звук доставания и условный звук Quick Sling.
+# Проверяем точное имя действия, чтобы не принять PlayAudioEventRandomBool за PlayAudioEvent.
+$drawAudio = (Get-FsmTextPattern 'RC Charge') + '.{0,340}' + (Get-FsmTextPattern 'PlayAudioEvent')
+if (![regex]::IsMatch($templates,$drawAudio,[Text.RegularExpressions.RegexOptions]::Singleline)) {
+    throw 'Missing one-shot audio action in RC Charge'
+}
+$heroAnimations = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes((Join-Path $assets 'herodynamic_assets_all.bundle')))
+foreach ($name in $turnClips) {
+    $pattern = Get-FsmTextPattern $name
+    $turnPattern = (Get-FsmTextPattern 'Shoot Turn') + '.{0,2100}' + $pattern
+    if (![regex]::IsMatch($templates, $turnPattern, [Text.RegularExpressions.RegexOptions]::Singleline) -or
+        ![regex]::IsMatch($heroAnimations, $pattern)) {
+        throw "Missing $name in Shoot Turn or hero animation library"
+    }
+}
+Write-Host 'PASS empty turn matches both native clips and the Shoot Turn graph (static only)'
 function Assert-FsmTransitions([string]$state, [Collections.Specialized.OrderedDictionary]$transitions) {
     $count = [Text.Encoding]::Latin1.GetString([BitConverter]::GetBytes($transitions.Count))
     $pattern = (Get-FsmTextPattern $state) + '.{36}' + [regex]::Escape($count)
@@ -500,6 +759,15 @@ function Assert-FsmTransitions([string]$state, [Collections.Specialized.OrderedD
         throw "Unexpected PlayMaker transitions for $state"
     }
 }
+Assert-FsmTransitions 'Idle' ([ordered]@{
+    'TAKE CONTROL' = 'Take Control'
+    'TRI PIN' = 'TriPin Type'
+    TACKS = 'Tacks Dir'
+    FISHERPIN = 'Rapid Shot?'
+})
+Assert-FsmTransitions 'Cooldown' ([ordered]@{ FINISHED = 'Idle'; 'TAKE CONTROL' = 'Take Control' })
+Assert-FsmTransitions 'Take Control' ([ordered]@{ FINISHED = 'Tool Choice' })
+Assert-FsmTransitions 'Cancel?' ([ordered]@{ FINISHED = 'Cooldown' })
 Assert-FsmTransitions 'RC Charge' ([ordered]@{ GROUND = 'RC Charge Ground'; AIR = 'RC Charge Air' })
 Assert-FsmTransitions 'RC Charge Air' ([ordered]@{
     FINISHED = 'Shoot Start Air'
@@ -527,7 +795,10 @@ Assert-FsmTransitions 'Shoot Turn' ([ordered]@{
 Assert-FsmTransitions 'Shoot Fall' ([ordered]@{ FINISHED = 'Shoot Loop' })
 Assert-FsmTransitions 'Shoot Land' ([ordered]@{ FINISHED = 'Shoot Start Ground'; END = 'Stop Rosary Cannon Charge' })
 Assert-FsmTransitions 'Shoot' ([ordered]@{ FINISHED = 'Shoot Loop' })
-Write-Host 'PASS 24 serialized PlayMaker transitions across 12 cannon states including air charge (static only)'
+Assert-FsmTransitions 'Shoot Turn End' ([ordered]@{ FINISHED = 'Shoot Loop' })
+Assert-FsmTransitions 'Stop Rosary Cannon Charge' ([ordered]@{ FINISHED = 'Return Control' })
+Assert-FsmTransitions 'Return Control' ([ordered]@{ FINISHED = 'Cancel?' })
+Write-Host 'PASS 35 serialized PlayMaker transitions across 19 tool states including take and return of control (static only)'
 
 Assert-FsmTransitions 'Check Ledge' ([ordered]@{ CANCEL = 'Test Break'; FINISHED = 'Take Control' })
 Assert-FsmTransitions 'Take Control' ([ordered]@{ FINISHED = 'Cling' })

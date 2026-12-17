@@ -10,17 +10,36 @@
     <Deterministic>true</Deterministic>
     <AssemblyName>Bazoolka</AssemblyName>
   </PropertyGroup>
-  <Import Project="SilksongPath.props" Condition="Exists('SilksongPath.props')" />
-  <PropertyGroup>
-    <Managed>$(SilksongPath)/Hollow Knight Silksong_Data/Managed</Managed>
-  </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
-    <Reference Include="$(BepInExCore)/BepInEx.dll;$(BepInExCore)/0Harmony.dll" Private="false" />
+    <!-- Для netstandard2.1 нужна версия HarmonyX для .NET Standard. В профиле лежит сборка для Mono. -->
+    <PackageReference Include="HarmonyX" Version="2.9.0" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <Import Project="SilksongPath.props" Condition="'$(ThunderstoreRelease)' != 'true' And Exists('SilksongPath.props')" />
+  <PropertyGroup Condition="'$(ThunderstoreRelease)' != 'true'">
+    <Managed>$(SilksongPath)/Hollow Knight Silksong_Data/Managed</Managed>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ThunderstoreRelease)' != 'true'">
+    <Reference Include="$(BepInExCore)/BepInEx.dll" Private="false" />
     <Reference Include="$(Managed)/Assembly-CSharp*.dll;$(Managed)/Unity*.dll;$(Managed)/TeamCherry.*.dll;$(Managed)/PlayMaker.dll;$(Managed)/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
-  <Target Name="CheckLocalReferences" BeforeTargets="ResolveReferences">
+  <Target Name="CheckLocalReferences" BeforeTargets="ResolveReferences" Condition="'$(ThunderstoreRelease)' != 'true'">
     <Error Condition="!Exists('$(Managed)/Assembly-CSharp.dll')" Text="Укажите SilksongPath — папку с игрой." />
     <Error Condition="!Exists('$(BepInExCore)/BepInEx.dll')" Text="Укажите BepInExCore — папку BepInEx/core профиля." />
   </Target>
+
+  <!-- Для GitHub Actions используем сборки для компиляции по образцу Silksong.Modding.Templates. -->
+  <PropertyGroup Condition="'$(ThunderstoreRelease)' == 'true'">
+    <DefineConstants>$(DefineConstants);THUNDERSTORE_RELEASE</DefineConstants>
+    <RestoreConfigFile>$(MSBuildProjectDirectory)/thunderstore/nuget.config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ThunderstoreRelease)' == 'true'">
+    <Compile Include="$(BaseIntermediateOutputPath)ReleaseInfo.g.cs" />
+    <PackageReference Include="Silksong.GameLibs" Version="1.2.0-silksong1.1.33339" PrivateAssets="all" />
+    <PackageReference Include="UnityEngine.Modules" Version="6000.0.61" IncludeAssets="compile" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.4" GeneratePathProperty="true" PrivateAssets="all" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" GeneratePathProperty="true" ExcludeAssets="all" />
+  </ItemGroup>
 </Project>

@@ -15,10 +15,14 @@ internal static class CannonAim
     private static Vector3 restPosition, restTurnPosition;
     private static Quaternion restRotation, restTurnRotation;
     private static Fsm owner;
+    private static Vector2 aimDirection;
+    private static bool hasFired;
     internal static bool InUse => owner != null;
 
     internal static void ResetPose()
     {
+        AimGuide.Hide();
+        hasFired = false;
         AimInput.EndBurst();
         if (Point) Point.SetLocalPositionAndRotation(restPosition, restRotation);
         if (turnFlash) turnFlash.SetLocalPositionAndRotation(restTurnPosition, restTurnRotation);
@@ -53,7 +57,7 @@ internal static class CannonAim
         }
     }
 
-    internal static bool TryGet(Fsm fsm, out Vector2 direction)
+    internal static bool TryGet(Fsm fsm, out Vector2 direction, EmptyHold hold = null)
     {
         direction = default;
         var hero = HeroController.instance;
@@ -62,6 +66,9 @@ internal static class CannonAim
         var pivot = new Vector3(0, restPosition.y, restPosition.z);
         var origin = Point ? Point.parent.TransformPoint(pivot) : hero.transform.position;
         direction = AimInput.Direction(hero, origin);
+        if (hold != null && !AimInput.ControlsFacing && direction.y == 0f)
+            direction.x = hold.HorizontalAim(Cannon.Inputs, direction.x);
+        aimDirection = direction;
         if (!Point) return true;
 
         // В локальных координатах исходный выстрел смотрит влево. У героя,
@@ -105,17 +112,31 @@ internal static class CannonAim
     {
         bool starting = state.Name is "RC Charge Ground" or "RC Charge Air" or
             "Shoot Start Ground" or "Shoot Start Air" or "Big Shoot";
-        if (starting || state.Name is "RC Charge" or "Shoot Start" or "Shoot" or "Shoot Loop" or
+        var hold = state.Name == EmptyHold.StateName && state.Actions is [EmptyHold action] ? action : null;
+        bool holding = hold != null || EmptyHold.IsDrawing(state.Fsm);
+        if (starting || holding || state.Name is "RC Charge" or "Shoot Start" or "Shoot" or "Shoot Loop" or
             "Shoot Turn Angles" or "Shoot Turn" or "Shoot Turn End" or "Shoot Fall" or "Shoot Land")
         {
-            if (TryGet(state.Fsm, out var direction) && AimInput.ControlsFacing && starting)
+            if (!TryGet(state.Fsm, out var direction, hold)) return;
+            // Приземление посреди очереди снова ведёт через Shoot Start.
+            // Оставляем штрих бледным до конца стрельбы, без повторной вспышки.
+            if (state.Name is "Shoot" or "Shoot Turn") hasFired = true;
+            if (holding) hasFired = false;
+            var hero = HeroController.instance;
+            if (holding)
             {
-                var hero = HeroController.instance;
-                if (direction.x > 0 && !hero.cState.facingRight) hero.FaceRight();
-                else if (direction.x < 0 && hero.cState.facingRight) hero.FaceLeft();
-                else return;
-                TryGet(state.Fsm, out _);
+                if (hero.IsPaused()) return;
+                // Во время доставания сохраняем штатную анимацию до конца.
+                if (hold == null) direction.x = AimInput.EmptyFacingX(Cannon.Inputs, direction.x);
             }
+            else if (!starting || !AimInput.ControlsFacing) return;
+
+            bool right = direction.x > 0f;
+            if (direction.x == 0f || hero.cState.facingRight == right) return;
+            if (hold != null && hold.TryTurn(right)) return;
+            if (right) hero.FaceRight();
+            else hero.FaceLeft();
+            TryGet(state.Fsm, out _);
         }
         else if (owner == state.Fsm) ResetPose();
     }
@@ -123,11 +144,13 @@ internal static class CannonAim
     internal static void Refresh()
     {
         if (owner == null) return;
-        if (owner.ActiveState == null || !Cannon.Active(HeroController.instance))
+        var hero = HeroController.instance;
+        if (owner.ActiveState == null || !Cannon.Active(hero))
         {
             ResetPose();
             return;
         }
         OnState(owner.ActiveState);
+        if (owner != null) AimGuide.Refresh(hero, Point, aimDirection, hasFired);
     }
 }

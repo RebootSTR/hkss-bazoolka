@@ -24,11 +24,23 @@ internal static class Firing
         if (useInput && CannonAim.InUse && Cannon.Active(__instance)) useInput = false;
     }
 
-    // У спринта собственная ветка удара. Attack Cancel передаёт нажатие в обычный DoAttack.
     [HarmonyPatch(typeof(Fsm), nameof(Fsm.SwitchState)), HarmonyPrefix]
-    private static void Sprint(Fsm __instance, ref FsmState toState)
+    private static void RouteState(Fsm __instance, ref FsmState toState)
     {
-        if (toState?.Name != "Dash Stab Dir") return;
+        if (toState == null) return;
+        if (EmptyHold.IsDrawing(__instance))
+        {
+            toState = EmptyHold.RouteDraw(__instance, toState);
+            return;
+        }
+        if (EmptyHold.IsShotExit(__instance.ActiveState?.Name, toState.Name))
+        {
+            if (Session.IsTools(__instance)) toState = EmptyHold.AfterShot(__instance, toState);
+            return;
+        }
+
+        // У спринта собственная ветка удара. Attack Cancel передаёт нажатие в обычный DoAttack.
+        if (toState.Name != "Dash Stab Dir") return;
         var hero = HeroController.instance;
         if (!hero || !hero.sprintFSM || __instance != hero.sprintFSM.Fsm || !Cannon.Active(hero)) return;
         toState = __instance.GetState("Attack Cancel") ?? toState;
@@ -49,6 +61,8 @@ internal static class Firing
         if (gun.IsEmpty)
         {
             ToolItemManager.ReportBoundAttackToolFailed(binding.Value);
+            if (__instance.CanThrowTool(false) && Cannon.Inputs.Attack.IsPressed)
+                EmptyHold.Draw(Session.Tools);
             return false;
         }
         // Штатный граф сам выбирает RC Charge Air или RC Charge Ground.

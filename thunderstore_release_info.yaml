@@ -1,0 +1,9 @@
+version: "0.9.0"
+changelog: |
+  - После последней бусины пушка остаётся в руках. Пока вы удерживаете атаку, можно целиться и разворачиваться на месте. У края платформы отпустите направление перед тем, как отпустить атаку.
+  - Светлая нить показывает направление выстрела уже во время раскрутки и бледнеет при стрельбе. Чем сильнее отклонён стик, тем дальше нить от дула. При отпускании стика нить возвращается ближе, а угол сохраняется.
+  - Пустую пушку можно достать снова. Сохранились звук доставания и анимации принятия стойки и разворота на земле и в воздухе. При приземлении и сходе с платформы поза меняется вместе с движением персонажа.
+
+  - The cannon stays raised after the last bead. Hold Attack to aim and turn in place. Near a ledge, release the movement key or center the stick before letting go of Attack.
+  - A fine thread shows your aim during wind-up and dims as you fire. Tilt the movement stick farther to move the thread away from the muzzle. Release the stick to bring the thread back while keeping your aim.
+  - You can draw the empty cannon again with its original sound and animations. Turning uses the ground or midair animation, and your stance adjusts when you land or fall.

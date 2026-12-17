@@ -1,24 +1,29 @@
 #requires -Version 7.0
-param([Parameter(Mandatory)] [string] $BepInExCore)
+param(
+    [Parameter(Mandatory)] [Alias('BepInExCore')] [string] $CecilDirectory,
+    [string] $Dist = (Join-Path $PSScriptRoot '../dist'),
+    [string] $ChangelogPath = (Join-Path $PSScriptRoot '../thunderstore/CHANGELOG.md'),
+    [switch] $ThunderstoreRelease
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
-function Read-PackageText([string]$RelativePath) {
-    $text = $utf8.GetString([IO.File]::ReadAllBytes((Join-Path $root $RelativePath)))
+function Read-PackageText([string]$Path) {
+    $text = $utf8.GetString([IO.File]::ReadAllBytes($Path))
     if ([string]::IsNullOrWhiteSpace($text) -or $text[0] -eq [char]0xFEFF) {
-        throw "Нужен непустой текст в UTF-8 без BOM в $RelativePath"
+        throw "Нужен непустой текст в UTF-8 без BOM в $Path"
     }
     if ($text -match '(?i)([a-z]:[\\/](?!/)|file:/|\{\{version\}\})') {
-        throw "В $RelativePath остался локальный путь или шаблон версии."
+        throw "В $Path остался локальный путь или шаблон версии."
     }
     return $text
 }
 
 # Читаем атрибут плагина из готовой DLL без запуска игры.
-$null = [Reflection.Assembly]::LoadFrom((Join-Path $BepInExCore 'Mono.Cecil.dll'))
-$plugin = [Mono.Cecil.AssemblyDefinition]::ReadAssembly((Join-Path $root 'dist/Bazoolka.dll'))
+$null = [Reflection.Assembly]::LoadFrom((Join-Path $CecilDirectory 'Mono.Cecil.dll'))
+$plugin = [Mono.Cecil.AssemblyDefinition]::ReadAssembly((Join-Path $Dist 'Bazoolka.dll'))
 try {
     $version = $plugin.Name.Version.ToString(3)
     $type = $plugin.MainModule.GetType('Bazoolka.Plugin')
@@ -31,7 +36,7 @@ try {
     }
 } finally { $plugin.Dispose() }
 
-$json = Read-PackageText 'dist/manifest.json'
+$json = Read-PackageText (Join-Path $Dist 'manifest.json')
 if (!(Test-Json -Json $json)) { throw 'Ошибка JSON в manifest.json.' }
 $manifest = ConvertFrom-Json -InputObject $json -AsHashtable
 if (($manifest.Keys | Sort-Object) -join ',' -cne 'dependencies,description,name,version_number,website_url' -or
@@ -44,9 +49,10 @@ if (($manifest.Keys | Sort-Object) -join ',' -cne 'dependencies,description,name
     throw "Проверьте поля manifest.json для Bazoolka $version."
 }
 
-$null = Read-PackageText 'thunderstore/README.md'
-$changelog = Read-PackageText 'thunderstore/CHANGELOG.md'
+$null = Read-PackageText (Join-Path $root 'thunderstore/README.md')
+$changelog = Read-PackageText $ChangelogPath
 if (($changelog -split '\r?\n', 2)[0] -cne "## $version") {
+    if ($ThunderstoreRelease) { throw "Версия в CHANGELOG.md не совпадает с версией DLL $version." }
     Write-Warning "Перед публикацией добавьте изменения $version в thunderstore/CHANGELOG.md."
 }
 Add-Type -AssemblyName System.Drawing

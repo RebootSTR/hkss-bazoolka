@@ -14,6 +14,7 @@ internal static class AimInput
     private static int sampledFrame = -1;
 
     internal static bool ControlsFacing { get; private set; }
+    internal static float StickDeflection { get; private set; }
 
     private static bool Gamepad(BindingSourceType source) =>
         source is BindingSourceType.DeviceBindingSource or BindingSourceType.UnknownDeviceBindingSource;
@@ -44,19 +45,31 @@ internal static class AimInput
         return up ? Vector2.up : Vector2.zero;
     }
 
+    // В обычной очереди одиночные ← и → слушает Shoot Loop. При пустом
+    // магазине он не выполняется, а мышь и стик сохраняют прежний приоритет.
+    internal static float EmptyFacingX(HeroActions input, float aimX)
+    {
+        if (ControlsFacing) return aimX;
+        bool left = Key(input.Left), right = Key(input.Right);
+        return left == right ? 0f : right ? 1f : -1f;
+    }
+
     internal static void EndBurst()
     {
         heldStick = Vector2.zero;
+        StickDeflection = 0f;
         ControlsFacing = false;
     }
+
+    internal static bool InGameplay(GameManager gm, HeroController hero) =>
+        gm.GameState == GameState.PLAYING && !gm.isPaused &&
+        hero.cState != null && !hero.cState.transitioning &&
+        hero.playerData != null && !hero.playerData.isInventoryOpen;
 
     // При подъёме на уступ RelinquishControl временно сбрасывает acceptingInput.
     // Проверяем его только при захвате. Даже один кадр с Locked центрирует курсор.
     private static bool CanTrackCursor(GameManager gm, HeroController hero) =>
-        gm.GameState == GameState.PLAYING && !gm.isPaused &&
-        hero.cState != null && !hero.cState.transitioning &&
-        hero.playerData != null && !hero.playerData.isInventoryOpen &&
-        (ownsCursor || hero.acceptingInput || CannonAim.InUse);
+        InGameplay(gm, hero) && (ownsCursor || hero.acceptingInput || CannonAim.InUse);
 
     private static bool Playable(GameManager gm, HeroController hero) =>
         Application.isFocused && gm && hero && CanTrackCursor(gm, hero) &&
@@ -145,6 +158,8 @@ internal static class AimInput
     {
         if (mouse) heldStick = Vector2.zero;
         bool stick = !mouse && raw != Vector2.zero;
+        // После отпускания стика сохраняется только угол, нить возвращается ближе к дулу.
+        StickDeflection = 0f;
         ControlsFacing = mouse || stick || heldStick != Vector2.zero || keys.x != 0;
         if (!mouse && !stick)
         {
@@ -154,7 +169,12 @@ internal static class AimInput
         if (!Rules.AimDirection(raw.x, raw.y, faceRight, out float x, out float y))
             return faceRight ? Vector2.right : Vector2.left;
         var direction = new Vector2(x, y);
-        if (stick) heldStick = direction;
+        if (stick)
+        {
+            heldStick = direction;
+            // Используем сигнал InControl до нормализации и ограничения угла.
+            StickDeflection = Mathf.Clamp01(raw.magnitude);
+        }
         return direction;
     }
 }
