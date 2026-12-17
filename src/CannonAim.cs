@@ -30,14 +30,16 @@ internal static class CannonAim
         owner = null;
     }
 
-    private static Transform Locate(Fsm fsm, HeroController hero, string name)
+    // В GameLibs у HeroController есть открытое поле transform, которое в
+    // самой игре закрыто. Обращаемся к публичному свойству Unity Component.
+    private static Transform Locate(Fsm fsm, Transform root, string name)
     {
         var obj = fsm.Variables.FindFsmGameObject(name)?.Value;
-        var target = obj ? obj.transform : hero.transform.Find("Tool Effects/" + name);
-        return target && target != hero.transform && target.IsChildOf(hero.transform) ? target : null;
+        var target = obj ? obj.transform : root.Find("Tool Effects/" + name);
+        return target && target != root && target.IsChildOf(root) ? target : null;
     }
 
-    private static void Capture(Fsm fsm, HeroController hero)
+    private static void Capture(Fsm fsm, Component hero)
     {
         if (owner != fsm)
         {
@@ -45,11 +47,12 @@ internal static class CannonAim
             owner = fsm;
         }
         else if (Point) return;
-        Point = Locate(fsm, hero, "Rosary Cannon Point");
+        var root = hero.transform;
+        Point = Locate(fsm, root, "Rosary Cannon Point");
         if (!Point) return;
         restPosition = Point.localPosition;
         restRotation = Point.localRotation;
-        turnFlash = Locate(fsm, hero, "RosaryCannon TurnShootEffect");
+        turnFlash = Locate(fsm, root, "RosaryCannon TurnShootEffect");
         if (turnFlash)
         {
             restTurnPosition = turnFlash.localPosition;
@@ -64,7 +67,7 @@ internal static class CannonAim
         if (!Cannon.Active(hero)) return false;
         Capture(fsm, hero);
         var pivot = new Vector3(0, restPosition.y, restPosition.z);
-        var origin = Point ? Point.parent.TransformPoint(pivot) : hero.transform.position;
+        var origin = Point ? Point.parent.TransformPoint(pivot) : ((Component)hero).transform.position;
         direction = AimInput.Direction(hero, origin);
         if (hold != null && !AimInput.ControlsFacing && direction.y == 0f)
             direction.x = hold.HorizontalAim(Cannon.Inputs, direction.x);

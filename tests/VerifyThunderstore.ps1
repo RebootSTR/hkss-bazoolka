@@ -34,6 +34,10 @@ try {
         $attr.ConstructorArguments[2].Value -cne $version) {
         throw 'Проверьте имя, идентификатор и версию BepInPlugin в DLL.'
     }
+    # GameLibs открывает одноимённое поле HeroController, закрытое в Steam 1.1.33404.
+    if ($plugin.MainModule.GetMemberReferences().FullName -ccontains 'UnityEngine.Transform HeroController::transform') {
+        throw 'Используйте публичное свойство Component.transform вместо закрытого поля HeroController.'
+    }
 } finally { $plugin.Dispose() }
 
 $json = Read-PackageText (Join-Path $Dist 'manifest.json')
